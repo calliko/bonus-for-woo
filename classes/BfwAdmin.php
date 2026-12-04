@@ -794,6 +794,19 @@ class BfwAdmin
     }
 
     /**
+     * Ключ — текст письма/описание, где разрешена базовая разметка.
+     *
+     * @param string $key
+     * @return bool
+     * @version 8.5.1
+     */
+    private static function isRichTextKey(string $key): bool
+    {
+        return (bool) preg_match('/(?:text|template|description|value)$/', $key)
+            || strpos($key, 'email-') === 0;
+    }
+
+    /**
      * Санитизация настроек по ключу.
      *
      * Ранее sanitize_callback только сливал массивы и НЕ санитизировал значения,
@@ -831,24 +844,54 @@ class BfwAdmin
             'email-when-review', 'email-when-status-chenge', 'email-when-birthday',
             'email-when-everyday-login', 'email-when-inactive-notice', 'email-change-admin',
             'cashback-for-shipping', 'cashback-on-sale-products', 'skip-points-deduction-first-order',
-            'clear-fast-bonus-were-qty-cart', 'hystory-hide', 'coupon-system', 'birthday',
+            'clear-fast-bonus-were-qty-cart', 'hystory-hide', 'coupon-system',
             'register-points-only-referal', 'first-order-referal', 'addkeshback-exclude',
             'minimal-amount-cashback', 'exclude-fees-coupons', 'round_points',
-            'cashback_for_first_order', 'exclude-fees-coupons',
+            'ref-links-on-single-page', 'email-my-methode', 'burn_point_in_account',
+            'shipping-total-sum', 'clear-bfw-bd', 'spisanie-onsale',
+            'ref-social-fb', 'ref-social-vk', 'ref-social-tg', 'ref-social-tw',
+            'ref-social-viber', 'ref-social-whatsapp', 'ref-social-qrcode',
         );
 
         if (in_array($key, $boolean_keys, true)) {
             return empty($value) ? '' : '1';
         }
 
+        /*
+         * Числовые настройки (баллы, проценты, дни, суммы).
+         * Раньше 'birthday' и 'cashback_for_first_order' попадали в список
+         * чекбоксов выше, из-за чего любое введённое число сохранялось как «1».
+         * Такие ключи проверяем как числа и не пускаем отрицательные значения.
+         */
+        $numeric_keys = array(
+            'birthday', 'how-many-birthday', 'cashback_for_first_order', 'every_days',
+            'points-for-registration', 'bonus-for-otziv', 'day-inactive', 'day-inactive-notice',
+            'max-percent-bonuses', 'level-two-referral-percent', 'minimal-amount',
+            'referal-cashback', 'quantity-coupon-applied', 'poryadok-in-account',
+        );
+
+        if (in_array($key, $numeric_keys, true)) {
+            $value = str_replace(',', '.', trim((string) $value));
+            if ($value === '' || !is_numeric($value)) {
+                return '';
+            }
+            $number = (float) $value;
+            if ($number < 0) {
+                $number = 0;
+            }
+            // Целые храним без дробной части, дробные — с разумной точностью.
+            return floor($number) == $number
+                ? (string) (int) $number
+                : (string) round($number, 4);
+        }
+
         // URL
-        if (in_array($key, array('rulles_url', 'ref-links-on-single-page'), true)) {
+        if (in_array($key, array('rulles_url'), true)) {
             return esc_url_raw((string) $value);
         }
 
         // Тексты писем и описания — разрешаем базовую разметку
-        if (preg_match('/(?:text|template|description|value)$/', $key)
-            || strpos($key, 'email-') === 0) {
+        if (self::isRichTextKey($key)) {
             return wp_kses_post((string) $value);
         }
 
@@ -3051,10 +3094,25 @@ class BfwAdmin
             $existing = [];
         }
 
-        // Список полей-массивов, которые должны быть очищены, если не переданы
-        $array_fields = self::arrayOptionFields();
+        /*
+         * Поля-массивы (мультиселекты) обнуляем только на той вкладке, где они
+         * реально выводятся. Раньше список чистился при сохранении ЛЮБОЙ
+         * вкладки: сохранение «Почты» стирало исключения ролей, способов оплаты
+         * и список товаров только за баллы.
+         */
+        $array_fields_by_page = array(
+            'option_group_bonus' => array('refunded_points_order_status'),
+            'option_pro_group_bonus' => array(
+                'points-only-products',
+                'points-only-categories',
+                'exclude-category-cashback',
+                'exclude-payment-method',
+                'exclude-role',
+            ),
+        );
+        $page = isset($_POST['option_page']) ? sanitize_key(wp_unslash($_POST['option_page'])) : '';
 
-        foreach ($array_fields as $field) {
+        foreach ($array_fields_by_page[$page] ?? array() as $field) {
             if (!isset($options[$field]) || !is_array($options[$field])) {
                 $options[$field] = [];
             }
@@ -3170,7 +3228,13 @@ class BfwAdmin
 
 
         foreach ($options as $name => & $val) {
-            if ($name && !is_array($val)) {
+            /*
+             * Тексты писем и описания уже прошли wp_kses_post в
+             * sanitizeOptionValue(). Повторный wp_kses с узким списком тегов
+             * (только a/img) вырезал из письма <p>, <strong>, <ul>, таблицы и
+             * вёрстку: шаблон сохранялся как «склеенный» текст.
+             */
+            if ($name && !is_array($val) && !self::isRichTextKey((string) $name)) {
               //  $val = wp_strip_all_tags($val);
                 $val = wp_kses($val, $allowed_html);
             }

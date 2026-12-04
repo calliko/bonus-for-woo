@@ -6,7 +6,7 @@ Requires at least:  6.2
 Tested up to:  7.1
 WC requires at least: 6.2
 WC tested up to: 11.3.0
-Stable tag: 8.5.7
+Stable tag: 8.5.8
 Requires PHP: 7.4
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -151,19 +151,5 @@ Yes, the plugin supports WooCommerce High-Performance Order Storage.
 
 == Changelog ==
 
-= 8.5.7 - 2026-11-18 =
-* Fixed: the «Do not round decimals in points?» setting (round_points) had no effect since 8.5.1. Unchecked = whole points (as before 8.5.1), checked = fractional points with 2 decimals. WooCommerce «Number of decimals» no longer affects points (it is the shop currency, not the bonus balance). New filters: bfw_points_decimals, bfw_percent_decimals.
-* Fixed: fractional referral points (e.g. 0.5) were silently dropped by an integer cast.
-
-= 8.5.6 - 2026-11-17 =
-* Fixed: refunding an order fully paid with points (total 0) never returned the spent points — refund share is now calculated from item subtotals for such orders.
-* Fixed: cashback forecast in the cart ignored the points discount, so the cart showed a bigger cashback than was actually credited (base is now the amount after all discounts and coupons).
-* Added: referral link (?bfwkey) is now saved for logged-in customers too, and the referrer is attached to the specific order (order meta _bfw_referrer_id) — a one-time reward instead of a permanent user binding. Filter: bfw_referral_order_cookie_once.
-* Added: referral reward for an order can now be revoked on refund (reason referral_revoke, idempotent by refund id). Filter: bfw_referral_revoke_on_cancel.
-* Changed: the write-off limit is calculated per cart item — products/categories «points only» can be covered up to 100%, the rest keeps the global max-percent-bonuses. Filter: bfw_points_only_max_percent.
-* Added: statistics break down spent points by reason (purchases, burned by expiry, returned on refunds, cashback revoked).
-* Added: filters bfw_referral_cookie_days, bfw_points_only_max_percent, bfw_referral_revoke_on_cancel.
-
-= 8.5.5 - 2026-11-15 =
-* Fixed a cookie-related issue that occurred when redeeming points.
-* Optimized the cashback calculation for variable products.
+= 8.5.8 - 2026-12-04 =
+* Fixed an issue where settings were not saved correctly.
